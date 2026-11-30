@@ -107,29 +107,35 @@ latency.
 ### Laya vs LLM router (notebook 05)
 
 Same LangGraph workflow, same 100 test tickets, only the router node changes. Gemini gets the routing policy in words
-plus 12 labelled examples and answers in schema-checked JSON. The hybrid runs Laya on every ticket and sends it to
-Gemini only when Laya's least confident field is below the threshold.
+plus 12 labelled examples and answers in schema-checked JSON. Two hybrids run Laya on every ticket and call Gemini only
+when one of Laya's fields is below a confidence threshold: **full** takes Gemini's whole decision, **field** replaces
+only the unsure fields and then applies the policy's cross-field rules. Thresholds were chosen on a separate
+150-ticket selection split and frozen before the single test run.
 
-| router | correct destination | exact match | router p50 / p95 (ms) | LLM share | $ per 1M tickets |
+| router | correct destination | exact match | vs Laya (95% CI) | router p50 / p95 (ms) | $ per 1M tickets |
 |---|---|---|---|---|---|
-| **Laya fine-tuned (T4)** | **0.90** | **0.76** | 45 / 66 | 0% | ~$5 |
-| Gemini only (`gemini-3.1-flash-lite`) | 0.88 | 0.51 | 972 / 1,438 | 100% | $381 |
-| Hybrid Laya→Gemini (threshold 0.8) | 0.89 | 0.71 | 68 / 1,148 | 24% | $96 |
-| XGBoost (reference, CPU) | 0.89 | 0.72 | 17 / 21 | 0% | ~$0.2 |
+| **Laya fine-tuned (T4)** | **0.90** | **0.76** | — | 47 / 64 | ~$5 |
+| Gemini only (`gemini-3.1-flash-lite`) | 0.88 | 0.51 | -0.25 [-0.35, -0.15] | 752 / 972 | $381 |
+| Hybrid full / field (frozen threshold 0.0) | 0.90 | 0.76 | 0.00 | 48 / 56 | ~$5 |
+| XGBoost (reference, CPU) | 0.89 | 0.72 | -0.04 [-0.12, +0.04] | 22 / 28 | ~$0.3 |
 
 Gemini prices from the [official pricing page](https://ai.google.dev/gemini-api/docs/pricing) (checked 2026-10-19).
 Laya / XGBoost cost is compute time at an assumed $0.35/h T4 GPU and $0.04/h CPU. Gemini latency includes the
-network round trip from Colab (free-tier key; the rate-limit pauses between calls are not counted).
+network round trip from Colab (free-tier key; the rate-limit pauses between calls are not counted) and varies by run:
+the previous run measured 972 / 1,438 ms.
 
-- **Laya beats the LLM router by 25 points on exact match** (100 tickets, ±5 points). Gemini routes and hands off to
-  humans almost as well (correct destination 0.88 vs 0.90), but gets priority right only 57 times out of 100 vs 84 for
-  Laya: a numeric policy written in words is hard to apply; Laya learned it from data.
-- **~21x faster:** Laya's router p50 is 45 ms vs 972 ms for Gemini. At 1M tickets a month that's ~13 vs ~270 hours
-  spent waiting on the router.
-- **~80x cheaper:** each Gemini call is ~1,330 input + 32 output tokens, $0.38 per 1,000 tickets. Laya on a T4 is
-  ~$0.005. No Gemini answer broke the JSON schema.
-- **The hybrid hurt** (0.76 → 0.71): it sent 24% of tickets to Gemini, which is weaker than Laya even on the tickets
-  Laya is unsure about. A cascade only pays off if the fallback is stronger.
+- **Laya beats the LLM router by 25 points on exact match**, and the paired bootstrap interval (-0.35 to -0.15)
+  excludes zero. Ticket by ticket, Gemini fixed 5 of Laya's answers and broke 30; 27 of the net loss is priority
+  (fixed 5, broke 32). Gemini routes and hands off to humans almost as well, but a numeric policy written in words is
+  hard to apply; Laya learned it from data.
+- **Escalating to Gemini didn't help.** On the selection split, Laya alone scored 0.780 and every threshold that
+  escalated scored the same or lower, so both hybrids froze at 0.0 (never escalate). Escalating only the unsure
+  fields hurt less than full replacement (0.747 vs 0.720 when half the tickets were escalated), but still didn't beat
+  Laya alone. A cascade only pays off if the fallback is stronger on the hard cases.
+- **About 16-21x faster** (Laya 47 ms vs Gemini 752-972 ms p50 across two runs) and **~80x cheaper**: each Gemini call
+  is ~1,330 input + 32 output tokens, $0.38 per 1,000 tickets, vs ~$0.005 for Laya on a T4. No Gemini answer broke the
+  JSON schema.
+- **XGBoost vs Laya is a tie** at this sample size: -0.04 with an interval that includes zero.
 
 ## License
 
