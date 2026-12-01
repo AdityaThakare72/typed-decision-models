@@ -3,6 +3,9 @@
 A small, reproducible benchmark: how good is **Laya**, a typed decision model from Hugging Face, at an
 agent-routing task, compared with Random Forest, XGBoost and a fine-tuned BERT?
 
+**Write-up:** the story behind this repo, in plain words, is on Medium:
+[I Pitted a Tiny "Decision Model" Against Gemini as My AI Agent's Receptionist](https://medium.com/@adityathakare72/i-pitted-a-tiny-decision-model-against-gemini-as-my-ai-agents-receptionist-6c04d82230f3).
+
 ## What's a typed decision model?
 
 A generative LLM writes text and you parse an answer out of it. A **typed decision model** skips the writing:
